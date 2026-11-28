@@ -871,36 +871,6 @@ mod tests {
 		Ok(())
 	}
 
-	/// Cannot write outside the workspace
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_copy_to_outside_workspace_denied() -> Result<()> {
-		// -- Setup & Fixtures
-		let fx_content = "copy content";
-		let fx_src = create_sanbox_01_tmp_file("copy_src.txt", fx_content)?;
-		let fx_dest = format!("../test-copy-{}.txt", uuid::Uuid::now_v7());
-
-		let fx_src_full = resolve_sandbox_01_path(&fx_src);
-		let fx_dest_full = resolve_sandbox_01_path(&SPath::new(&fx_dest));
-
-		// -- Exec
-		let lua_copy_code = &format!(r#"return aip.file.copy("{fx_src}", "{fx_dest}")"#);
-		let res = run_reflective_agent(lua_copy_code, None).await;
-
-		// -- Check
-		let Err(err) = res else {
-			panic!("Copy should reject destinations outside the workspace");
-		};
-
-		assert_contains(&err.to_string(), "Save file protection");
-		assert!(!fx_dest_full.exists());
-		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
-
-		// -- Clean
-		clean_sanbox_01_tmp_file(fx_src)?;
-
-		Ok(())
-	}
-
 	/// Copying from outside the workspace is permitted
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_copy_from_outside_workspace_ok() -> Result<()> {
@@ -925,37 +895,6 @@ mod tests {
 		// -- Clean
 		clean_sanbox_01_tmp_file(fx_dest)?;
 		remove_test_dir(&fx_dir)?;
-
-		Ok(())
-	}
-
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_copy_tmp_ok() -> Result<()> {
-		// -- Setup & Fixtures
-		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
-		let tmp_dir = runtime
-			.dir_context()
-			.aipack_paths()
-			.tmp_dir(runtime.session())
-			.ok_or("Should have session tmp directory")?;
-
-		let fx_content = "copy content";
-		let fx_src = tmp_dir.join("copy_src.txt");
-		let fx_dest = tmp_dir.join("copy_dest.txt");
-
-		save_file_content(&fx_src, fx_content)?;
-
-		// -- Exec
-		let lua_copy_code = r#"return aip.file.copy("$tmp/copy_src.txt", "$tmp/copy_dest.txt")"#;
-		let _res = run_reflective_agent_with_runtime(lua_copy_code, None, runtime).await?;
-
-		// -- Check
-		assert_eq!(std::fs::read_to_string(&fx_src)?, fx_content);
-		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
-
-		// -- Clean
-		std::fs::remove_file(&fx_src)?;
-		std::fs::remove_file(&fx_dest)?;
 
 		Ok(())
 	}
@@ -1001,23 +940,22 @@ mod tests {
 		Ok(())
 	}
 
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_move_to_outside_workspace_denied() -> Result<()> {
+	async fn check_transfer_to_outside_workspace_denied(operation: &str) -> Result<()> {
 		// -- Setup & Fixtures
-		let fx_content = "move content";
-		let fx_src = create_sanbox_01_tmp_file("move_src.txt", fx_content)?;
-		let fx_dest = format!("../test-move-{}.txt", uuid::Uuid::now_v7());
+		let fx_content = "protected content";
+		let fx_src = create_sanbox_01_tmp_file("src.txt", fx_content)?;
+		let fx_dest = format!("../test-{operation}-{}.txt", uuid::Uuid::now_v7());
 
 		let fx_src_full = resolve_sandbox_01_path(&fx_src);
 		let fx_dest_full = resolve_sandbox_01_path(&SPath::new(&fx_dest));
 
 		// -- Exec
-		let lua_move_code = &format!(r#"return aip.file.move("{fx_src}", "{fx_dest}")"#);
-		let res = run_reflective_agent(lua_move_code, None).await;
+		let lua_code = format!(r#"return aip.file.{operation}("{fx_src}", "{fx_dest}")"#);
+		let res = run_reflective_agent(&lua_code, None).await;
 
 		// -- Check
 		let Err(err) = res else {
-			panic!("Move should reject destinations outside the workspace");
+			panic!("{operation} should reject destinations outside the workspace");
 		};
 
 		assert_contains(&err.to_string(), "Save file protection");
@@ -1028,6 +966,62 @@ mod tests {
 		clean_sanbox_01_tmp_file(fx_src)?;
 
 		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_to_outside_workspace_denied() -> Result<()> {
+		check_transfer_to_outside_workspace_denied("copy").await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_to_outside_workspace_denied() -> Result<()> {
+		check_transfer_to_outside_workspace_denied("move").await
+	}
+
+	async fn check_transfer_tmp_ok(operation: &str, source_remains: bool) -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let tmp_dir = runtime
+			.dir_context()
+			.aipack_paths()
+			.tmp_dir(runtime.session())
+			.ok_or("Should have session tmp directory")?;
+
+		let fx_content = "transfer content";
+		let fx_src = tmp_dir.join("src.txt");
+		let fx_dest = tmp_dir.join("dest.txt");
+
+		save_file_content(&fx_src, fx_content)?;
+
+		// -- Exec
+		let lua_code = format!(r#"return aip.file.{operation}("$tmp/src.txt", "$tmp/dest.txt")"#);
+		let _res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await?;
+
+		// -- Check
+		assert_eq!(fx_src.exists(), source_remains);
+		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
+
+		if source_remains {
+			assert_eq!(std::fs::read_to_string(&fx_src)?, fx_content);
+		}
+
+		// -- Clean
+		if source_remains {
+			std::fs::remove_file(&fx_src)?;
+		}
+		std::fs::remove_file(&fx_dest)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_tmp_ok() -> Result<()> {
+		check_transfer_tmp_ok("copy", true).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_tmp_ok() -> Result<()> {
+		check_transfer_tmp_ok("move", false).await
 	}
 
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1057,36 +1051,6 @@ mod tests {
 
 		// -- Clean
 		remove_test_dir(&fx_dir)?;
-
-		Ok(())
-	}
-
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_move_tmp_ok() -> Result<()> {
-		// -- Setup & Fixtures
-		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
-		let tmp_dir = runtime
-			.dir_context()
-			.aipack_paths()
-			.tmp_dir(runtime.session())
-			.ok_or("Should have session tmp directory")?;
-
-		let fx_content = "move content";
-		let fx_src = tmp_dir.join("move_src.txt");
-		let fx_dest = tmp_dir.join("move_dest.txt");
-
-		save_file_content(&fx_src, fx_content)?;
-
-		// -- Exec
-		let lua_move_code = r#"return aip.file.move("$tmp/move_src.txt", "$tmp/move_dest.txt")"#;
-		let _res = run_reflective_agent_with_runtime(lua_move_code, None, runtime).await?;
-
-		// -- Check
-		assert!(!fx_src.exists());
-		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
-
-		// -- Clean
-		std::fs::remove_file(&fx_dest)?;
 
 		Ok(())
 	}
