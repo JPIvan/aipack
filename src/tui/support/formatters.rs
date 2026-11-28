@@ -51,7 +51,7 @@ mod tests {
 
 		// -- Exec & Check
 		assert_eq!(ui_fmt_cost(val_none), "-");
-		assert_eq!(ui_fmt_cost(val_some), "$1.23");
+		assert_eq!(ui_fmt_cost(val_some), "$1.2340");
 
 		Ok(())
 	}
