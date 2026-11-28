@@ -355,8 +355,8 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use crate::_test_support::{
-		assert_contains, clean_sanbox_01_tmp_file, create_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path,
-		run_reflective_agent,
+		assert_contains, assert_json_eq, clean_sanbox_01_tmp_file, create_sanbox_01_tmp_file,
+		gen_sandbox_01_temp_file_path, run_reflective_agent,
 	};
 	use simple_fs::read_to_string;
 	use value_ext::JsonValueExt as _;
@@ -666,8 +666,8 @@ invalid json line here
 		let lines: Vec<&str> = content.lines().collect();
 
 		assert_eq!(lines.len(), 2, "Should have 2 lines");
-		assert_eq!(lines[0], r#"{"name":"item1","value":123}"#);
-		assert_eq!(lines[1], r#"{"active":true,"name":"item2","tags":["a","b"]}"#);
+		assert_json_eq(lines[0], r#"{"name":"item1","value":123}"#);
+		assert_json_eq(lines[1], r#"{"active":true,"name":"item2","tags":["a","b"]}"#);
 
 		// -- Clean
 		// comment out cleanup for inspection
@@ -750,9 +750,9 @@ invalid json line here
 		let lines: Vec<&str> = content.lines().collect();
 
 		assert_eq!(lines.len(), 3, "Should have 3 lines");
-		assert_eq!(lines[0], r#"{"name":"line1","value":1}"#);
-		assert_eq!(lines[1], r#"{"active":true,"name":"line2"}"#);
-		assert_eq!(lines[2], r#"{"name":"line3","tags":["c","d"]}"#); // Note: data = nil is omitted
+		assert_json_eq(lines[0], r#"{"name":"line1","value":1}"#);
+		assert_json_eq(lines[1], r#"{"active":true,"name":"line2"}"#);
+		assert_json_eq(lines[2], r#"{"name":"line3","tags":["c","d"]}"#); // Note: data = nil is omitted
 
 		// -- Clean
 		// comment out cleanup for inspection
@@ -872,10 +872,10 @@ invalid json line here
 
 		assert_eq!(lines.len(), 100 + 5, "Should have correct number of lines");
 		// Check first and last lines as a sample
-		assert_eq!(lines[0], r#"{"idx":0,"name":"name-0"}"#); // optional = nil omitted
-		assert_eq!(
+		assert_json_eq(lines[0], r#"{"idx":0,"name":"name-0"}"#); // optional = nil omitted
+		assert_json_eq(
 			lines.last().ok_or("Should have last")?,
-			&format!("{{\"idx\":{idx},\"name\":\"name-{idx}\"}}", idx = 100 + 4)
+			&format!("{{\"idx\":{idx},\"name\":\"name-{idx}\"}}", idx = 100 + 4),
 		);
 
 		// -- Clean

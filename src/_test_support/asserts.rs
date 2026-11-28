@@ -50,6 +50,14 @@ where
 	);
 }
 
+/// Assert structural JSON equality, ignoring object key order and whitespace.
+#[track_caller]
+pub fn assert_json_eq(actual: &str, expected: &str) {
+	let actual: serde_json::Value = serde_json::from_str(actual).expect("Invalid actual JSON");
+	let expected: serde_json::Value = serde_json::from_str(expected).expect("Invalid expected JSON");
+	assert_eq!(actual, expected);
+}
+
 // region:    --- Support Types
 
 pub enum DataContainer<'a> {
