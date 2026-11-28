@@ -366,10 +366,10 @@ mod tests {
 		let res = eval_lua(&lua, script)?;
 
 		// -- Check
-		assert_eq!(res.x_get_str("empty_options.stdout")?.trim(), "hello");
-		assert_eq!(res.x_get_i64("empty_options.exit")?, 0);
-		assert_eq!(res.x_get_str("empty_cwd.stdout")?.trim(), "world");
-		assert_eq!(res.x_get_i64("empty_cwd.exit")?, 0);
+		assert_eq!(res.x_get_str("/empty_options/stdout")?.trim(), "hello");
+		assert_eq!(res.x_get_i64("/empty_options/exit")?, 0);
+		assert_eq!(res.x_get_str("/empty_cwd/stdout")?.trim(), "world");
+		assert_eq!(res.x_get_i64("/empty_cwd/exit")?, 0);
 
 		Ok(())
 	}
