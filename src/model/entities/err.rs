@@ -119,7 +119,7 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use super::*;
-	use crate::hub::{Hub, HubEvent};
+	use crate::hub::HubEvent;
 	use crate::model::{RunBmc, RunForCreate, TaskBmc, TaskForCreate};
 	use crate::support::time::now_micro;
 
@@ -206,7 +206,11 @@ mod tests {
 	#[tokio::test]
 	async fn test_model_err_bmc_create_publishes_relation_aware_model_event() -> Result<()> {
 		// -- Setup & Fixtures
-		let hub = Hub::new();
+
+		// TODO: Model events are published to the global hub, whose receiver
+		// can only be taken once. This test relies on Nextest's process isolation.
+		// Consider providing isolated event hubs for model managers in the future.
+		let hub = crate::hub::get_hub();
 		let rx = hub.take_rx()?;
 		let mm = ModelManager::new().await?;
 		let run_id = create_run(&mm, "run-1").await?;
@@ -221,9 +225,13 @@ mod tests {
 
 		// -- Exec
 		let id = ErrBmc::create(&mm, err_c)?;
+		let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
 		let mut found_model_event = None;
 		for _ in 0..8 {
-			let event = rx.recv().await?;
+			let event = tokio::time::timeout_at(deadline, rx.recv())
+				.await
+				.map_err(|_| "Timed out waiting for err creation event")??;
+
 			if let HubEvent::Model(model_event) = event
 				&& model_event.entity == EntityType::Err
 				&& model_event.id == Some(id)
@@ -234,7 +242,7 @@ mod tests {
 		}
 
 		// -- Check
-		let model_event = found_model_event.ok_or("Should have HubEvent::Data for err create")?;
+		let model_event = found_model_event.ok_or("Should have HubEvent::Model for err create")?;
 		assert_eq!(model_event.action, EntityAction::Created);
 		assert_eq!(model_event.rel_ids.run_id, Some(run_id));
 		assert_eq!(model_event.rel_ids.task_id, Some(task_id));
