@@ -617,7 +617,8 @@ fn path_matches_glob(path: Value, globs: Value) -> mlua::Result<Value> {
 /// Sorts the given list of file paths or file objects by the priority order defined by the `globs` patterns.
 /// Items matching the first glob pattern come first, then items matching the second, and so on.
 /// Items not matching any glob pattern are placed at the end by default (or start, if configured).
-/// Within the same glob priority group, items are sorted by their path string.
+/// Within each matching glob priority group, items are sorted by their path string.
+/// Non-matching items retain their original input order.
 ///
 /// ### Arguments
 ///
@@ -647,7 +648,7 @@ fn path_matches_glob(path: Value, globs: Value) -> mlua::Result<Value> {
 ///
 /// -- Sort with non-matches at start
 /// local sorted2 = aip.path.sort_by_globs(files, {"*.toml"}, "start")
-/// -- Result: {"README.md", "src/main.rs", "src/lib.rs", "Cargo.toml"}
+/// -- Result: {"src/main.rs", "README.md", "src/lib.rs", "Cargo.toml"}
 ///
 /// -- Sort FileInfo objects
 /// local file_infos = aip.file.list("src/", {"**/*.rs", "**/*.toml"})
@@ -971,9 +972,9 @@ mod tests {
 		assert_eq!(arr.len(), 4);
 		assert_eq!(arr[0].as_str().ok_or("str")?, "Cargo.toml");
 		assert_eq!(arr[1].as_str().ok_or("str")?, "README.md");
-		// non-matches sorted by path
-		assert_eq!(arr[2].as_str().ok_or("str")?, "src/lib.rs");
-		assert_eq!(arr[3].as_str().ok_or("str")?, "src/main.rs");
+		// Non-matches retain their original order.
+		assert_eq!(arr[2].as_str().ok_or("str")?, "src/main.rs");
+		assert_eq!(arr[3].as_str().ok_or("str")?, "src/lib.rs");
 
 		Ok(())
 	}
@@ -993,10 +994,10 @@ mod tests {
 		// -- Check
 		let arr = res.as_array().ok_or("Expected array")?;
 		assert_eq!(arr.len(), 4);
-		// non-matches at start, sorted by path
-		assert_eq!(arr[0].as_str().ok_or("str")?, "README.md");
-		assert_eq!(arr[1].as_str().ok_or("str")?, "src/lib.rs");
-		assert_eq!(arr[2].as_str().ok_or("str")?, "src/main.rs");
+		// Non-matches at start, retaining their original order.
+		assert_eq!(arr[0].as_str().ok_or("str")?, "src/main.rs");
+		assert_eq!(arr[1].as_str().ok_or("str")?, "README.md");
+		assert_eq!(arr[2].as_str().ok_or("str")?, "src/lib.rs");
 		assert_eq!(arr[3].as_str().ok_or("str")?, "Cargo.toml");
 
 		Ok(())

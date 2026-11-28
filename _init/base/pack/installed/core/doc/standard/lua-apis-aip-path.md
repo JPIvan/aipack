@@ -414,7 +414,8 @@ aip.path.sort_by_globs(
 Sorts the given list of file paths or file objects by the priority order defined by the `globs` patterns.
 Items matching the first glob pattern come first, then items matching the second, and so on.
 Items not matching any glob pattern are placed at the end by default (or start, if configured).
-Within the same glob priority group, items are sorted by their path string.
+Within each matching glob priority group, items are sorted by their path string.
+Non-matching items retain their original input order.
 
 #### Arguments
 
@@ -438,11 +439,11 @@ Within the same glob priority group, items are sorted by their path string.
 -- Sort strings by glob priority
 local files = {"src/main.rs", "README.md", "src/lib.rs", "Cargo.toml"}
 local sorted = aip.path.sort_by_globs(files, {"*.toml", "*.md"})
--- Result: {"Cargo.toml", "README.md", "src/lib.rs", "src/main.rs"}
+-- Result: {"Cargo.toml", "README.md", "src/main.rs", "src/lib.rs"}
 
 -- Sort with non-matches at start
 local sorted2 = aip.path.sort_by_globs(files, {"*.toml"}, "start")
--- Result: {"README.md", "src/lib.rs", "src/main.rs", "Cargo.toml"}
+-- Result: {"src/main.rs", "README.md", "src/lib.rs", "Cargo.toml"}
 
 -- Sort FileInfo objects
 local file_infos = aip.file.list("src/", {"**/*.rs", "**/*.toml"})
