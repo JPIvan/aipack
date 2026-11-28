@@ -613,9 +613,8 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use crate::_test_support::{
-		assert_contains, clean_sanbox_01_tmp_file, create_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path,
-		gen_test_dir_path, remove_test_dir, resolve_sandbox_01_path, run_reflective_agent,
-		run_reflective_agent_with_runtime, save_file_content,
+		assert_contains, clean_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path, gen_tmp_test_path,
+		resolve_sandbox_01_path, run_reflective_agent, run_reflective_agent_with_runtime, save_file_content,
 	};
 	use crate::runtime::Runtime;
 
@@ -871,34 +870,6 @@ mod tests {
 		Ok(())
 	}
 
-	/// Copying from outside the workspace is permitted
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_copy_from_outside_workspace_ok() -> Result<()> {
-		// -- Setup & Fixtures
-		let fx_content = "copy content";
-		let fx_dir = gen_test_dir_path();
-		let fx_src = fx_dir.join("copy_src.txt");
-		save_file_content(&fx_src, fx_content)?;
-
-		let fx_src_full = fx_src.canonicalize()?;
-		let fx_dest = gen_sandbox_01_temp_file_path("copy_dest.txt");
-		let fx_dest_full = resolve_sandbox_01_path(&fx_dest);
-
-		// -- Exec
-		let lua_copy_code = &format!(r#"return aip.file.copy("{fx_src_full}", "{fx_dest}")"#);
-		let _res = run_reflective_agent(lua_copy_code, None).await?;
-
-		// -- Check
-		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
-		assert_eq!(std::fs::read_to_string(&fx_dest_full)?, fx_content);
-
-		// -- Clean
-		clean_sanbox_01_tmp_file(fx_dest)?;
-		remove_test_dir(&fx_dir)?;
-
-		Ok(())
-	}
-
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_simple_ok() -> Result<()> {
 		// -- Setup & Fixtures
@@ -940,168 +911,62 @@ mod tests {
 		Ok(())
 	}
 
-	async fn check_transfer_to_outside_workspace_denied(operation: &str) -> Result<()> {
-		// -- Setup & Fixtures
-		let fx_content = "protected content";
-		let fx_src = create_sanbox_01_tmp_file("src.txt", fx_content)?;
-		let fx_dest = format!("../test-{operation}-{}.txt", uuid::Uuid::now_v7());
-
-		let fx_src_full = resolve_sandbox_01_path(&fx_src);
-		let fx_dest_full = resolve_sandbox_01_path(&SPath::new(&fx_dest));
-
-		// -- Exec
-		let lua_code = format!(r#"return aip.file.{operation}("{fx_src}", "{fx_dest}")"#);
-		let res = run_reflective_agent(&lua_code, None).await;
-
-		// -- Check
-		let Err(err) = res else {
-			panic!("{operation} should reject destinations outside the workspace");
-		};
-
-		assert_contains(&err.to_string(), "Save file protection");
-		assert!(!fx_dest_full.exists());
-		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
-
-		// -- Clean
-		clean_sanbox_01_tmp_file(fx_src)?;
-
-		Ok(())
-	}
-
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_copy_to_outside_workspace_denied() -> Result<()> {
-		check_transfer_to_outside_workspace_denied("copy").await
-	}
-
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_move_to_outside_workspace_denied() -> Result<()> {
-		check_transfer_to_outside_workspace_denied("move").await
-	}
-
-	async fn check_transfer_tmp_ok(operation: &str, source_remains: bool) -> Result<()> {
-		// -- Setup & Fixtures
-		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
-		let tmp_dir = runtime
-			.dir_context()
-			.aipack_paths()
-			.tmp_dir(runtime.session())
-			.ok_or("Should have session tmp directory")?;
-
-		let fx_content = "transfer content";
-		let fx_src = tmp_dir.join("src.txt");
-		let fx_dest = tmp_dir.join("dest.txt");
-
-		save_file_content(&fx_src, fx_content)?;
-
-		// -- Exec
-		let lua_code = format!(r#"return aip.file.{operation}("$tmp/src.txt", "$tmp/dest.txt")"#);
-		let _res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await?;
-
-		// -- Check
-		assert_eq!(fx_src.exists(), source_remains);
-		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
-
-		if source_remains {
-			assert_eq!(std::fs::read_to_string(&fx_src)?, fx_content);
-		}
-
-		// -- Clean
-		if source_remains {
-			std::fs::remove_file(&fx_src)?;
-		}
-		std::fs::remove_file(&fx_dest)?;
-
-		Ok(())
-	}
-
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_copy_tmp_ok() -> Result<()> {
-		check_transfer_tmp_ok("copy", true).await
-	}
-
-	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-	async fn test_lua_file_move_tmp_ok() -> Result<()> {
-		check_transfer_tmp_ok("move", false).await
+	async fn test_lua_file_copy_from_outside_workspace_ok() -> Result<()> {
+		check_file_transfer(FCopy, OutsideWorkspaceAbsolute, WorkspaceRelative, None).await
 	}
 
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_from_outside_workspace_denied() -> Result<()> {
-		// -- Setup & Fixtures
-		let fx_content = "move content";
-		let fx_dir = gen_test_dir_path();
-		let fx_src = fx_dir.join("move_src.txt");
-		save_file_content(&fx_src, fx_content)?;
-
-		let fx_src_full = fx_src.canonicalize()?;
-		let fx_dest = gen_sandbox_01_temp_file_path("move_dest.txt");
-		let fx_dest_full = resolve_sandbox_01_path(&fx_dest);
-
-		// -- Exec
-		let lua_move_code = &format!(r#"return aip.file.move("{fx_src_full}", "{fx_dest}")"#);
-		let res = run_reflective_agent(lua_move_code, None).await;
-
-		// -- Check
-		let Err(err) = res else {
-			panic!("Move should reject sources outside the workspace");
-		};
-
-		assert_contains(&err.to_string(), "Delete file protection");
-		assert!(!fx_dest_full.exists());
-		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
-
-		// -- Clean
-		remove_test_dir(&fx_dir)?;
-
-		Ok(())
+		check_file_transfer(
+			FMove,
+			OutsideWorkspaceAbsolute,
+			WorkspaceRelative,
+			Some("Delete file protection"),
+		)
+		.await
 	}
 
-	async fn check_transfer_tilde_ok(operation: &str, source_remains: bool) -> Result<()> {
-		// -- Setup & Fixtures
-		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
-		let dir_context = runtime.dir_context();
-		let wks_dir = dir_context.wks_dir().ok_or("Should have workspace setup")?;
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_to_outside_workspace_denied() -> Result<()> {
+		check_file_transfer(
+			FCopy,
+			WorkspaceRelative,
+			OutsideWorkspaceRelative,
+			Some("Save file protection"),
+		)
+		.await
+	}
 
-		let wks_from_home = wks_dir
-			.diff(dir_context.home_dir())
-			.ok_or("Cannot express workspace relative to home directory")?;
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_to_outside_workspace_denied() -> Result<()> {
+		check_file_transfer(
+			FMove,
+			WorkspaceRelative,
+			OutsideWorkspaceRelative,
+			Some("Save file protection"),
+		)
+		.await
+	}
 
-		let fx_content = "transfer content";
-		let fx_src = create_sanbox_01_tmp_file("src.txt", fx_content)?;
-		let fx_dest = gen_sandbox_01_temp_file_path("dest.txt");
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_tmp_ok() -> Result<()> {
+		check_file_transfer(FCopy, SessionTmpReference, SessionTmpReference, None).await
+	}
 
-		let fx_src_full = wks_dir.join(&fx_src);
-		let fx_dest_full = wks_dir.join(&fx_dest);
-
-		let src_tilde = format!("~/{}", wks_from_home.join(&fx_src));
-		let dest_tilde = format!("~/{}", wks_from_home.join(&fx_dest));
-
-		// -- Exec
-		let lua_code = format!(r#"return aip.file.{operation}("{src_tilde}", "{dest_tilde}")"#);
-		let _res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await?;
-
-		// -- Check
-		assert_eq!(fx_src_full.exists(), source_remains);
-		assert_eq!(std::fs::read_to_string(&fx_dest_full)?, fx_content);
-
-		if source_remains {
-			assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
-		}
-
-		// -- Clean
-		clean_sanbox_01_tmp_file(fx_src)?;
-		clean_sanbox_01_tmp_file(fx_dest)?;
-
-		Ok(())
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_tmp_ok() -> Result<()> {
+		check_file_transfer(FMove, SessionTmpReference, SessionTmpReference, None).await
 	}
 
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_copy_tilde_ok() -> Result<()> {
-		check_transfer_tilde_ok("copy", true).await
+		check_file_transfer(FCopy, WorkspaceTilde, WorkspaceTilde, None).await
 	}
 
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_tilde_ok() -> Result<()> {
-		check_transfer_tilde_ok("move", false).await
+		check_file_transfer(FMove, WorkspaceTilde, WorkspaceTilde, None).await
 	}
 
 	#[tokio::test(flavor = "multi_thread")]
@@ -1244,8 +1109,180 @@ return {{
 	// region:    --- Support for Tests
 
 	use crate::_test_support::assert_ends_with;
+	use FileTransferOperation::{FCopy, FMove};
+	use FileTransferPathKind::*;
 	use simple_fs::SPath;
 	use value_ext::JsonValueExt as _;
+
+	#[derive(Clone, Copy, Debug)]
+	enum FileTransferOperation {
+		FCopy,
+		FMove,
+	}
+
+	#[derive(Clone, Copy, Debug)]
+	enum FileTransferPathKind {
+		/// Workspace-relative path, e.g. `.tmp/file.txt`.
+		WorkspaceRelative,
+		/// Home-relative path pointing inside the workspace, e.g. `~/project/.tmp/file.txt`.
+		WorkspaceTilde,
+		/// Session-relative temporary path, e.g. `$tmp/file.txt`.
+		SessionTmpReference,
+		/// Absolute path pointing outside the workspace, e.g. `/home/user/other/file.txt`.
+		OutsideWorkspaceAbsolute,
+		/// Workspace-relative path escaping the workspace, e.g. `../.tmp/file.txt`.
+		OutsideWorkspaceRelative,
+	}
+
+	/// A path supplied to the Lua API and its independently determined
+	/// expected location on the filesystem.
+	struct FileTransferPathFixture {
+		lua_path: String,
+		expected_fs_path: SPath,
+	}
+
+	fn build_file_transfer_path_fixture(
+		runtime: &Runtime,
+		path_kind: FileTransferPathKind,
+		file_name: &str,
+	) -> Result<FileTransferPathFixture> {
+		use FileTransferPathKind::*;
+
+		let dir_context = runtime.dir_context();
+		let workspace_dir = dir_context.wks_dir().ok_or("Should have workspace setup")?;
+
+		// -- Determine expected filesystem location
+		let expected_fs_path = match path_kind {
+			WorkspaceRelative | WorkspaceTilde => workspace_dir.join(".tmp").join(file_name),
+
+			SessionTmpReference => dir_context
+				.aipack_paths()
+				.tmp_dir(runtime.session())
+				.ok_or("Should have session tmp directory")?
+				.join(file_name),
+
+			OutsideWorkspaceAbsolute | OutsideWorkspaceRelative => {
+				SPath::new(".").canonicalize()?.join(gen_tmp_test_path(file_name))
+			}
+		};
+
+		// -- Construct path supplied to Lua
+		let lua_path = match path_kind {
+			WorkspaceRelative | OutsideWorkspaceRelative => expected_fs_path
+				.diff(workspace_dir)
+				.ok_or("Cannot express fixture relative to workspace")?
+				.to_string(),
+
+			WorkspaceTilde => {
+				let relative_to_home = expected_fs_path
+					.diff(dir_context.home_dir())
+					.ok_or("Cannot express fixture relative to home directory")?;
+
+				format!("~/{relative_to_home}")
+			}
+
+			SessionTmpReference => {
+				format!("$tmp/{file_name}")
+			}
+
+			OutsideWorkspaceAbsolute => expected_fs_path.to_string(),
+		};
+
+		Ok(FileTransferPathFixture {
+			lua_path,
+			expected_fs_path,
+		})
+	}
+
+	/// Verify a file transfer between independently constructed path fixtures.
+	///
+	/// Both fixtures initially refer to nonexistent files.
+	/// Source is populated before execution.
+	///
+	/// A successful copy:
+	/// - preserves the source
+	/// - creates the destination
+	///
+	/// A successful move
+	/// - removes the source
+	/// - creates the destination
+	///
+	/// Rejected transfer:
+	/// - preserves the source
+	/// - does not create the destination
+	async fn check_file_transfer(
+		operation: FileTransferOperation,
+		src_path_kind: FileTransferPathKind,
+		dest_path_kind: FileTransferPathKind,
+		expected_error: Option<&str>,
+	) -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let fx_content = "transfer content";
+		let fx_id = uuid::Uuid::now_v7();
+
+		let source_file_name = format!("{fx_id}-src.txt");
+		let fx_src = build_file_transfer_path_fixture(&runtime, src_path_kind, &source_file_name)?;
+
+		let dest_file_name = format!("{fx_id}-dest.txt");
+		let fx_dest = build_file_transfer_path_fixture(&runtime, dest_path_kind, &dest_file_name)?;
+
+		assert!(!fx_src.expected_fs_path.exists());
+		assert!(!fx_dest.expected_fs_path.exists());
+
+		save_file_content(&fx_src.expected_fs_path, fx_content)?;
+
+		// -- Exec
+		let operation_name = match operation {
+			FileTransferOperation::FCopy => "copy",
+			FileTransferOperation::FMove => "move",
+		};
+
+		let lua_code = format!(
+			r#"return aip.file.{operation_name}("{}", "{}")"#,
+			fx_src.lua_path, fx_dest.lua_path
+		);
+
+		let res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await;
+
+		// -- Check destination
+		match expected_error {
+			Some(expected) => {
+				let Err(err) = res else {
+					panic!("Expected transfer to fail: {lua_code}");
+				};
+
+				assert_contains(&err.to_string(), expected);
+				// Error means we should not have created destination file
+				assert!(!fx_dest.expected_fs_path.exists());
+			}
+			None => {
+				res?;
+				assert_eq!(std::fs::read_to_string(&fx_dest.expected_fs_path)?, fx_content,);
+			}
+		}
+
+		// -- Check source
+		let source_should_remain_in_place =
+			matches!(operation, FileTransferOperation::FCopy) || expected_error.is_some();
+
+		assert_eq!(fx_src.expected_fs_path.exists(), source_should_remain_in_place);
+
+		if source_should_remain_in_place {
+			assert_eq!(std::fs::read_to_string(&fx_src.expected_fs_path)?, fx_content,);
+		}
+
+		// -- Clean
+		if source_should_remain_in_place {
+			std::fs::remove_file(&fx_src.expected_fs_path)?;
+		}
+
+		if expected_error.is_none() {
+			std::fs::remove_file(&fx_dest.expected_fs_path)?;
+		}
+
+		Ok(())
+	}
 
 	// endregion: --- Support for Tests
 }
