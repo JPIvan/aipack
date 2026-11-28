@@ -930,6 +930,37 @@ mod tests {
 	}
 
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_tmp_ok() -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let tmp_dir = runtime
+			.dir_context()
+			.aipack_paths()
+			.tmp_dir(runtime.session())
+			.ok_or("Should have session tmp directory")?;
+
+		let fx_content = "copy content";
+		let fx_src = tmp_dir.join("copy_src.txt");
+		let fx_dest = tmp_dir.join("copy_dest.txt");
+
+		save_file_content(&fx_src, fx_content)?;
+
+		// -- Exec
+		let lua_copy_code = r#"return aip.file.copy("$tmp/copy_src.txt", "$tmp/copy_dest.txt")"#;
+		let _res = run_reflective_agent_with_runtime(lua_copy_code, None, runtime).await?;
+
+		// -- Check
+		assert_eq!(std::fs::read_to_string(&fx_src)?, fx_content);
+		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
+
+		// -- Clean
+		std::fs::remove_file(&fx_src)?;
+		std::fs::remove_file(&fx_dest)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_simple_ok() -> Result<()> {
 		// -- Setup & Fixtures
 		let fx_src = gen_sandbox_01_temp_file_path("move_src.txt");
@@ -1026,6 +1057,36 @@ mod tests {
 
 		// -- Clean
 		remove_test_dir(&fx_dir)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_tmp_ok() -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let tmp_dir = runtime
+			.dir_context()
+			.aipack_paths()
+			.tmp_dir(runtime.session())
+			.ok_or("Should have session tmp directory")?;
+
+		let fx_content = "move content";
+		let fx_src = tmp_dir.join("move_src.txt");
+		let fx_dest = tmp_dir.join("move_dest.txt");
+
+		save_file_content(&fx_src, fx_content)?;
+
+		// -- Exec
+		let lua_move_code = r#"return aip.file.move("$tmp/move_src.txt", "$tmp/move_dest.txt")"#;
+		let _res = run_reflective_agent_with_runtime(lua_move_code, None, runtime).await?;
+
+		// -- Check
+		assert!(!fx_src.exists());
+		assert_eq!(std::fs::read_to_string(&fx_dest)?, fx_content);
+
+		// -- Clean
+		std::fs::remove_file(&fx_dest)?;
 
 		Ok(())
 	}
