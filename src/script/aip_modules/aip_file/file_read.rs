@@ -661,7 +661,11 @@ pub(super) fn file_first(
 mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
-	use crate::_test_support::{assert_contains, eval_lua, run_reflective_agent, setup_lua};
+	use crate::_test_support::{
+		assert_contains, eval_lua, resolve_sandbox_01_path, run_reflective_agent, run_reflective_agent_with_runtime,
+		setup_lua,
+	};
+	use crate::runtime::Runtime;
 	use crate::script::aip_modules::aip_file;
 	use serde_json::Value;
 	use simple_fs::SPath;
@@ -880,17 +884,27 @@ mod tests {
 
 	#[tokio::test]
 	async fn test_lua_file_list_negative_glob_absolute() -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let dir_context = runtime.dir_context();
+
+		let expected_path = resolve_sandbox_01_path(&SPath::new("agent-script/agent-hello.aip")).canonicalize()?;
+
+		let expected_path = dir_context.maybe_home_path_into_tilde(expected_path);
+
 		// -- Exec
-		let res = run_reflective_agent(
+		let res = run_reflective_agent_with_runtime(
 			r#"return aip.file.list({"**/*.aip", "!sub-dir-a/**/*.aip"}, { absolute = true })"#,
 			None,
+			runtime,
 		)
 		.await?;
 
 		// -- Check
 		let res_paths = to_res_paths(&res)?;
 		assert!(!res_paths.is_empty(), "Should have at least one aip file");
-		assert_contains(&res_paths, "agent-script/agent-hello.aip");
+		assert_contains(&res_paths, expected_path.as_str());
+
 		for path in res_paths {
 			assert!(
 				!path.contains("sub-dir-a/"),
