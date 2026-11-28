@@ -351,8 +351,8 @@ mod tests {
 		for i in 0..3 {
 			let run_c = RunForCreate {
 				parent_id: None,
-				agent_name: Some(format!("label-{i}")),
-				agent_path: Some(format!("path/label-{i}")),
+				agent_name: Some(format!("agent-{i}")),
+				agent_path: Some(format!("example_path/agent-{i}.aip")),
 				has_task_stages: None,
 				has_prompt_parts: None,
 			};
@@ -361,13 +361,21 @@ mod tests {
 
 		// -- Exec
 		let runs: Vec<Run> = RunBmc::list(&mm, Some(ListOptions::default()))?;
+
+		// -- Check
 		assert_eq!(runs.len(), 3);
+
 		let run = runs.first().ok_or("Should have first item")?;
 		assert_eq!(run.id, 1.into());
-		assert_eq!(run.label, Some("label-0".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent-0"));
+		assert_eq!(run.agent_path.as_deref(), Some("example_path/agent-0.aip"));
+		assert_eq!(run.label, None);
+
 		let run = runs.get(2).ok_or("Should have 3 items")?;
 		assert_eq!(run.id, 3.into());
-		assert_eq!(run.label, Some("label-2".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent-2"));
+		assert_eq!(run.agent_path.as_deref(), Some("example_path/agent-2.aip"));
+		assert_eq!(run.label, None);
 
 		Ok(())
 	}
@@ -380,13 +388,21 @@ mod tests {
 
 		// -- Exec
 		let runs: Vec<Run> = RunBmc::list(&mm, Some(ListOptions::default()))?;
+
+		// -- Check
 		assert_eq!(runs.len(), 10);
+
 		let run = runs.first().ok_or("Should have first item")?;
 		assert_eq!(run.id, 1.into());
-		assert_eq!(run.label, Some("label-0".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent_name-0"));
+		assert_eq!(run.agent_path.as_deref(), Some("agent_path-0"));
+		assert_eq!(run.label, None);
+
 		let run = runs.get(2).ok_or("Should have third item")?;
 		assert_eq!(run.id, 3.into());
-		assert_eq!(run.label, Some("label-2".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent_name-2"));
+		assert_eq!(run.agent_path.as_deref(), Some("agent_path-2"));
+		assert_eq!(run.label, None);
 
 		Ok(())
 	}
@@ -395,11 +411,12 @@ mod tests {
 	async fn test_model_run_bmc_list_order_by() -> Result<()> {
 		// -- Fixture
 		let mm = ModelManager::new().await?;
+
 		for i in 0..3 {
 			let run_c = RunForCreate {
 				parent_id: None,
-				agent_name: Some(format!("label-{i}")),
-				agent_path: Some(format!("path/label-{i}")),
+				agent_name: Some(format!("agent-{i}")),
+				agent_path: Some(format!("example_path/agent-{i}.aip")),
 				has_task_stages: None,
 				has_prompt_parts: None,
 			};
@@ -411,13 +428,21 @@ mod tests {
 
 		// -- Exec
 		let runs: Vec<Run> = RunBmc::list(&mm, Some(list_options))?;
+
+		// -- Check
 		assert_eq!(runs.len(), 3);
+
 		let run = runs.first().ok_or("Should have first item")?;
 		assert_eq!(run.id, 3.into());
-		assert_eq!(run.label, Some("label-2".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent-2"));
+		assert_eq!(run.agent_path.as_deref(), Some("example_path/agent-2.aip"));
+		assert_eq!(run.label, None);
+
 		let run = runs.get(2).ok_or("Should have third item")?;
 		assert_eq!(run.id, 1.into());
-		assert_eq!(run.label, Some("label-0".to_string()));
+		assert_eq!(run.agent_name.as_deref(), Some("agent-0"));
+		assert_eq!(run.agent_path.as_deref(), Some("example_path/agent-0.aip"));
+		assert_eq!(run.label, None);
 
 		Ok(())
 	}
