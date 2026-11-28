@@ -930,7 +930,11 @@ mod tests {
 	#[tokio::test]
 	async fn test_model_task_update_publishes_model_event_with_run_id() -> Result<()> {
 		// -- Fixture
-		let hub = Hub::new();
+
+		// TODO: Model events are published to the global hub, whose receiver
+		// can only be taken once. This test relies on Nextest's process isolation.
+		// Consider providing isolated event hubs for model managers in the future.
+		let hub = crate::hub::get_hub();
 		let rx = hub.take_rx()?;
 		let mm = ModelManager::new().await?;
 		let run_id = create_run(&mm, "run-1").await?;
@@ -944,6 +948,10 @@ mod tests {
 			},
 		)?;
 
+		// Discard fixture-creation events so the next event received
+		// corresponds to the task update being tested.
+		while rx.try_recv()?.is_some() {}
+
 		// -- Exec
 		TaskBmc::update(
 			&mm,
@@ -955,7 +963,10 @@ mod tests {
 		)?;
 
 		// -- Check
-		let event = rx.recv().await?;
+		let event = tokio::time::timeout(std::time::Duration::from_secs(1), rx.recv())
+			.await
+			.map_err(|_| "Timed out waiting for task update event")??;
+
 		match event {
 			HubEvent::Model(evt) => {
 				assert_eq!(evt.entity, EntityType::Task);
@@ -963,7 +974,7 @@ mod tests {
 				assert_eq!(evt.id, Some(task_id));
 				assert_eq!(evt.rel_ids.run_id, Some(run_id));
 			}
-			_ => return Err("Should receive HubEvent::Data".into()),
+			_ => return Err("Should receive HubEvent::Model".into()),
 		}
 
 		Ok(())
