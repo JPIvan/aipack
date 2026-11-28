@@ -56,6 +56,6 @@ aip.file.save(before_all.summary_path, content)
 --    - the start and end indices if a match is found;
 --    - otherwise, it returns nil. Thus, `not ...` evaluates to true.
 if not content:find("%S") then
-    return aipack.skip("Empty file - skipping for now. Start writing and do a redo.")
+    return aip.flow.skip("Empty file - skipping for now. Start writing and do a redo.")
 end
 ```

@@ -2,7 +2,7 @@
 
 ```lua
 
-return aipack.before_all_response({
+return aip.flow.before_all_response({
     -- Some data for before all
     before_all = inputs,
     -- inputs generation
@@ -16,7 +16,7 @@ return aipack.before_all_response({
 ```lua
 
 if input == "two" then
-    return aipack.skip("Skip the 'two' at data stage")
+    return aip.flow.skip("Skip the 'two' at data stage")
 end
 
 return "Data with input: '" .. input .. "'"
@@ -28,7 +28,7 @@ return "Data with input: '" .. input .. "'"
 ```lua
 
 if input == "five" then
-    return aipack.skip("Don't output process 'five'")
+    return aip.flow.skip("Don't output process 'five'")
 end
 
 if input == 4 then

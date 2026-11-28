@@ -241,7 +241,7 @@ async fn common_test_run_agent_script_skip(reason: Option<&str>) -> Result<()> {
 # Data
 ```lua
 if input == "one" then
-  return aipack.skip({reason_str})
+  return aip.flow.skip({reason_str})
 end
 ```
 

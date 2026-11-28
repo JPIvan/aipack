@@ -6,7 +6,7 @@ inputs[1] = inputs[1] .. "-0"
 inputs[2] = inputs[2] .. "-1"
 table.insert(inputs, "C")
 
-return aipack.before_all_response({
+return aip.flow.before_all_response({
     before_all = "some before all data",
     inputs = inputs
 })
