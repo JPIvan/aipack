@@ -833,7 +833,8 @@ mod tests {
 
 		// -- Check
 		let res_paths = to_res_paths(&res)?;
-		assert_eq!(res_paths.len(), 2, "result length");
+		assert_eq!(res_paths.len(), 3, "result length: {res_paths:?}");
+		assert_contains(&res_paths, "example.csv");
 		assert_contains(&res_paths, "file-01.txt");
 		assert_contains(&res_paths, "file-02.txt");
 
