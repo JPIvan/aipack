@@ -50,7 +50,7 @@ where
 	);
 }
 
-/// Assert structural JSON equality, ignoring object key order and whitespace.
+/// Assert JSON equality. Ignore object key order and whitespace.
 #[track_caller]
 pub fn assert_json_eq(actual: &str, expected: &str) {
 	let actual: serde_json::Value = serde_json::from_str(actual).expect("Invalid actual JSON");
@@ -148,6 +148,25 @@ mod tests {
 	}
 
 	#[test]
+	fn test_assert_contains_one_of() {
+		assert_contains_one_of("apple banana", &["apple", "cherry"]);
+		assert_contains_one_of("apple banana", &["cherry", "banana"]);
+		assert_contains_one_of("apple banana", &["apple", "banana"]);
+	}
+
+	#[test]
+	#[should_panic(expected = "Should contain at least one of:")]
+	fn test_assert_contains_one_of_no_match() {
+		assert_contains_one_of("apple banana", &["cherry", "orange"]);
+	}
+
+	#[test]
+	#[should_panic(expected = "Should contain at least one of:")]
+	fn test_assert_contains_one_of_empty_expected() {
+		assert_contains_one_of("apple banana", &[]);
+	}
+
+	#[test]
 	fn test_test_support_asserts_ends_with_simple() -> Result<()> {
 		// -- Setup & Fixtures
 		let data_vec = vec!["apple", "banana", "cherry"];
@@ -164,6 +183,54 @@ mod tests {
 		assert_not_ends_with(data_str, "test");
 
 		Ok(())
+	}
+	#[test]
+	fn test_assert_json_eq_equal() {
+		let fixtures = [
+			// Object key order
+			(r#"{"a":1,"b":2}"#, r#"{"b":2,"a":1}"#),
+			// Whitespace
+			(r#"{"a":1}"#, "{ \t\"a\":  1  \n  }"),
+			// Nested objects
+			(r#"{"a":[{"b":1,"c" : 2}]}"#, r#"{"a" : [{"c":2,"b":1}]}"#),
+		];
+
+		for (actual, expected) in fixtures {
+			assert_json_eq(actual, expected);
+		}
+	}
+
+	#[test]
+	fn test_assert_json_eq_not_equal() {
+		let fixtures = [
+			// Different values
+			(r#"{"a":1}"#, r#"{"a":2}"#),
+			// Different types
+			(r#"{"a":1}"#, r#"{"a":"1"}"#),
+			// Different keys
+			(r#"{"a":1}"#, r#"{"b":1}"#),
+			// Different array order
+			(r#"[1,2]"#, r#"[2,1]"#),
+		];
+
+		for (actual, expected) in fixtures {
+			assert!(
+				std::panic::catch_unwind(|| assert_json_eq(actual, expected)).is_err(),
+				"Should reject unequal JSON: {actual} != {expected}"
+			);
+		}
+	}
+
+	#[test]
+	fn test_assert_json_eq_invalid_json() {
+		let fixtures = [("invalid", r#"{"a":1}"#), (r#"{"a":1}"#, "invalid")];
+
+		for (actual, expected) in fixtures {
+			assert!(
+				std::panic::catch_unwind(|| assert_json_eq(actual, expected)).is_err(),
+				"Should reject invalid JSON: {actual}, {expected}"
+			);
+		}
 	}
 }
 
