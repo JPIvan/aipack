@@ -214,7 +214,7 @@ Here is a full description of the complete flow:
 - **Stage 0**: `# Options` (toml block) (optional - Config Step)
     - This section allows defining agent-specific configuration using TOML.
     - Supported keys: `model`, `input_concurrency`, and `model_aliases`.
-    - These settings take precedence over the workspace `.aipack/config.toml` and the base `~/.aipack-base/config.toml`.
+    - These settings take precedence over the workspace `.aipack/config.toml` and the base `~/.aipack-base/config-default.toml`.
 - **Stage 1**: `# Before All` (lua block) (optional)
     - The `lua` block has the following in scope:
         - `inputs`: A list of all inputs provided to the agent run (or `nil` if no inputs).
@@ -372,7 +372,7 @@ See the example agent file within this README, or check installed agents like `.
 
 ## Config
 
-On first run (`aip run`, `aip init`, etc.), `.aipack/config.toml` and `~/.aipack-base/config.toml` files will be created if they don't exist.
+On first run (`aip run`, `aip init`, etc.), `.aipack/config.toml` and `~/.aipack-base/config-default.toml` files will be created if they don't exist.
 
 ### Options Precedence
 
@@ -381,7 +381,7 @@ AIPack uses a cascading merge strategy for agent options (such as `model` and `i
 1.  **Lua Flow Overrides**: `aip.flow.data_response({options = ...})` or `aip.flow.before_all_response({options = ...})` (Highest precedence).
 2.  **Agent Options Stage**: The `# Options` TOML block within the `.aip` file.
 3.  **Workspace Config**: The project-specific `.aipack/config.toml` file.
-4.  **Base Config**: The global `~/.aipack-base/config.toml` file (Lowest precedence).
+4.  **Base Config**: The global `~/.aipack-base/config-default.toml` file (Lowest precedence).
 
 **Workspace Config (`.aipack/config.toml`) Example:**
 ```toml
@@ -402,7 +402,7 @@ input_concurrency = 4
 # fast = "gpt-5-nano"
 ```
 
-**Base Config (`~/.aipack-base/config.toml`) Example:**
+**Base Config (`~/.aipack-base/config-default.toml`) Example:**
 ```toml
 # Base configuration affecting all workspaces unless overridden locally.
 [default_options]

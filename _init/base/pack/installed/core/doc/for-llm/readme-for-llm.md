@@ -75,12 +75,12 @@ AIPack options (model, concurrency, etc.) are merged in the following order (hig
 1.  **Lua Overrides**: via `aip.flow.data_response` or `aip.flow.before_all_response`.
 2.  **Agent `# Options`**: TOML block in the `.aip` file.
 3.  **Workspace Config**: `.aipack/config.toml`.
-4.  **Global Base Config**: `~/.aipack-base/config.toml`.
+4.  **Global Base Config**: `~/.aipack-base/config-default.toml`.
 
 ## Configuration Files
 
 - **Workspace**: `.aipack/config.toml` (Project-specific models, aliases, concurrency).
-- **Global**: `~/.aipack-base/config.toml` (Default model, API key source).
+- **Global**: `~/.aipack-base/config-default.toml` (Default model, API key source).
 
 ## Security
 

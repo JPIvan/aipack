@@ -1,4 +1,4 @@
-# This `~/.aipack-base/config.toml` file is the base config for all of the aipack workspaces (`.aipack` container folders)
+# This `~/.aipack-base/config-default.toml` file is the base config for all of the aipack workspaces (`.aipack` container folders)
 
 [options]
 # `model` required to be able to run an agent.

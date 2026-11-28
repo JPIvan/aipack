@@ -319,7 +319,7 @@ mod tests {
 		// Note: test setup needs `sandbox-01/.aipack/config.toml` to exist
 		let config_paths = aipack_paths.get_wks_config_toml_paths()?;
 		assert_eq!(config_paths.len(), 2); // Base + Wks (assuming wks config exists)
-		assert_ends_with(config_paths[0].as_str(), ".aipack-base/config.toml");
+		assert_ends_with(config_paths[0].as_str(), ".aipack-base/config-default.toml");
 		assert_ends_with(config_paths[1].as_str(), "sandbox-01/.aipack/config.toml");
 
 		// -- Check paths from get_pack_repo_dirs (which uses the moved methods internally)
