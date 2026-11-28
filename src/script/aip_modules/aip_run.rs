@@ -73,7 +73,7 @@ fn set_run_label(lua: &Lua, runtime: &Runtime, label: Value) -> Result<()> {
 mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-	use crate::_test_support::run_reflective_agent_with_runtime;
+	use crate::_test_support::{assert_json_eq, run_reflective_agent_with_runtime};
 	use crate::model::{PinBmc, RunBmc};
 	use crate::runtime::Runtime;
 
@@ -116,7 +116,10 @@ return "OK"
 		// check pins
 		let pins = PinBmc::list_for_run(runtime.mm(), 0.into())?;
 		assert_eq!(pins.len(), 1);
-		assert_eq!(pins[0].content.as_deref().unwrap_or_default(), "\"Some pin content\"");
+		assert_json_eq(
+			pins[0].content.as_deref().ok_or("Should have pin content")?,
+			r#"{"label": "Pin:", "content": "Some pin content"}"#,
+		);
 
 		Ok(())
 	}
