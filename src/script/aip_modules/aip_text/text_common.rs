@@ -659,18 +659,24 @@ return {blocks = a, extruded = b}
 	async fn test_lua_text_extract_line_blocks_nil_content() -> Result<()> {
 		// -- Setup & Fixtures
 		let lua = setup_lua(aip_text::init_module, "text").await?;
+		// NOTE: An ordinary Lua table containing only nil values is empty.
+		// Its JSON representation cannot distinguish between no return values,
+		// one nil value, or multiple nil values.
+		// Use table.pack to preserve the return count and verify both values
+		// before JSON serialization.
 		let script = r#"
-        local blocks, extruded = aip.text.extract_line_blocks(nil, { starts_with = ">", extrude = "content" })
-        return {blocks, blocks}
-    "#;
+		local result = table.pack(aip.text.extract_line_blocks(nil, {
+			starts_with = ">",
+			extrude = "content"
+		}))
+		return result.n == 2 and result[1] == nil and result[2] == nil
+	"#;
 
 		// -- Exec
 		let res = eval_lua(&lua, script)?;
 
 		// -- Check
-		// NOTE: Because it returns {nil, nil}, then the json ignore the nil, and we have empty json object (since lua have one constructs for both)
-		let res = res.as_object().ok_or("Should be object")?;
-		assert!(res.is_empty(), "Should be empty");
+		assert_eq!(res.as_bool(), Some(true), "Expected exactly two nil values");
 
 		Ok(())
 	}

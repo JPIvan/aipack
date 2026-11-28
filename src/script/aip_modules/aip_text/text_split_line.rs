@@ -245,20 +245,21 @@ mod tests {
 	async fn test_lua_text_split_first_line_nil_content() -> Result<()> {
 		// -- Setup & Fixtures
 		let lua = setup_lua(aip_text::init_module, "text").await?;
+		// NOTE: An ordinary Lua table containing only nil values is empty.
+		// Its JSON representation cannot distinguish between no return values,
+		// one nil value, or multiple nil values.
+		// Use table.pack to preserve the return count and verify both values
+		// before JSON serialization.
 		let script = r#"
-        local first, second = aip.text.split_first_line(nil, "SEP")
-        return {first, second}
-        "#;
+		local result = table.pack(aip.text.split_first_line(nil, "SEP"))
+		return result.n == 2 and result[1] == nil and result[2] == nil
+	"#;
 
 		// -- Exec
-		let res_json = eval_lua(&lua, script)?;
+		let res = eval_lua(&lua, script)?;
 
 		// -- Check
-		// This will be empty object (lua {nil, nil, ...} all nil is empty object)
-		assert!(
-			res_json.as_object().ok_or("Should be object")?.is_empty(),
-			"Should be empty"
-		);
+		assert_eq!(res.as_bool(), Some(true), "Expected exactly two nil values");
 		Ok(())
 	}
 
@@ -319,21 +320,21 @@ mod tests {
 	async fn test_lua_text_split_last_line_nil_content() -> Result<()> {
 		// -- Setup & Fixtures
 		let lua = setup_lua(aip_text::init_module, "text").await?;
+		// NOTE: An ordinary Lua table containing only nil values is empty.
+		// Its JSON representation cannot distinguish between no return values,
+		// one nil value, or multiple nil values.
+		// Use table.pack to preserve the return count and verify both values
+		// before JSON serialization.
 		let script = r#"
-        local first, second = aip.text.split_last_line(nil, "SEP")
-        return {first, second}
-        "#;
+		local result = table.pack(aip.text.split_last_line(nil, "SEP"))
+		return result.n == 2 and result[1] == nil and result[2] == nil
+	"#;
 
 		// -- Exec
-		let res_json = eval_lua(&lua, script)?;
+		let res = eval_lua(&lua, script)?;
 
 		// -- Check
-		// This will be empty object (lua {nil, nil, ...} all nil is empty object)
-		assert!(
-			res_json.as_object().ok_or("Should be object")?.is_empty(),
-			"Should be empty"
-		);
-
+		assert_eq!(res.as_bool(), Some(true), "Expected exactly two nil values");
 		Ok(())
 	}
 }
