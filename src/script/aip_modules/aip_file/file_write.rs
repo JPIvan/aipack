@@ -612,7 +612,9 @@ impl FromLua for EnsureExistsOptions {
 mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
-	use crate::_test_support::{assert_contains, run_reflective_agent};
+	use crate::_test_support::{
+		assert_contains, gen_sandbox_01_temp_file_path, run_reflective_agent, run_reflective_agent_with_runtime,
+	};
 	use crate::runtime::Runtime;
 
 	/// Note: need the multi-thread, because save do a `get_hub().publish_sync`
@@ -964,18 +966,25 @@ return {{
 		// -- Setup & Fixtures
 		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
 		let dir_context = runtime.dir_context();
-		let fx_dir_path = dir_context
-			.wks_dir()
-			.ok_or("Should have workspace setup")?
-			.join(".tmp/test_lua_file_ensure_dir_create_ok/nested/dir");
+
+		let fx_dir_rel = gen_sandbox_01_temp_file_path("ensure_dir");
+		let fx_dir_root = dir_context.wks_dir().ok_or("Should have workspace setup")?.join(&fx_dir_rel);
+
+		let fx_dir_path = fx_dir_root.join("nested/dir");
+
+		assert!(!fx_dir_root.exists());
 
 		// -- Exec
-		let res = run_reflective_agent(&format!(r#"return aip.file.ensure_dir("{fx_dir_path}");"#), None).await?;
+		let lua_code = format!(r#"return aip.file.ensure_dir("{fx_dir_path}");"#);
+		let res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await?;
 
 		// -- Check
 		assert!(res.as_bool().ok_or("Should return bool")?);
 		assert!(fx_dir_path.exists());
 		assert!(fx_dir_path.is_dir());
+
+		// -- Clean
+		std::fs::remove_dir_all(&fx_dir_root)?;
 
 		Ok(())
 	}
