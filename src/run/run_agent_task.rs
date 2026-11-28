@@ -176,7 +176,8 @@ pub async fn run_agent_task(
 	rt_step.step_task_schedule(run_id, task_id).await?;
 
 	// -- Build Base Rt Context
-	let base_rt_ctx = RuntimeCtx::from_run_task_ids(runtime, Some(run_id), Some(task_id))?;
+	let base_rt_ctx = RuntimeCtx::from_run_task_ids(runtime, Some(run_id), Some(task_id))?
+		.with_flow_redo_run_count(run_base_options.flow_redo_count());
 
 	// -- Process Data Stage
 	// Rt Step - Start Data stage
