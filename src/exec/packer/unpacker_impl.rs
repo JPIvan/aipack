@@ -141,7 +141,7 @@ fn read_installed_version(installed_dir: &SPath) -> Option<String> {
 	}
 	let content = std::fs::read_to_string(pack_toml_path.as_std_path()).ok()?;
 	let pack_toml: toml::Value = toml::from_str(&content).ok()?;
-	pack_toml.get("version")?.as_str().map(|s| s.to_string())
+	pack_toml.get("pack")?.get("version")?.as_str().map(|s| s.to_string())
 }
 
 /// Determine whether to use the installed copy or download from remote.

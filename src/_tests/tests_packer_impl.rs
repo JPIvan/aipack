@@ -48,7 +48,7 @@ fn test_packer_impl_pack_filters_default_excludes() -> Result<()> {
 	let test_files = [
 		(
 			"pack.toml",
-			"namespace = \"test\"\nname = \"filtered_pack\"\nversion = \"0.1.0\"\n",
+			"[pack]\nnamespace = \"test\"\nname = \"filtered_pack\"\nversion = \"0.1.0\"\n",
 		),
 		("root.txt", "root file"),
 		("nested/child.txt", "nested file"),
