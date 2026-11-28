@@ -342,7 +342,7 @@ mod tests {
 local big = {
 		model = "gpt-4",
 		temperature = 0.8,
-		input_comcurrency = 5,
+		input_concurrency = 5,
 		some_other_prop = "ignore_me",
 		model_aliases = { fast = "gpt-3.5" },
 		nil_prop = nil -- should not be included
@@ -356,7 +356,7 @@ return aip.agent.extract_options(big)
 		// -- Check
 		assert_eq!(res.x_get_str("model")?, "gpt-4");
 		assert_eq!(res.x_get_f64("temperature")?, 0.8);
-		assert_eq!(res.x_get_i64("input_comcurrency")?, 5);
+		assert_eq!(res.x_get_i64("input_concurrency")?, 5);
 		assert!(
 			res.x_get::<serde_json::Value>("some_other_prop").is_err(),
 			"Should not have 'some_other_prop'"
