@@ -1055,6 +1055,55 @@ mod tests {
 		Ok(())
 	}
 
+	async fn check_transfer_tilde_ok(operation: &str, source_remains: bool) -> Result<()> {
+		// -- Setup & Fixtures
+		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
+		let dir_context = runtime.dir_context();
+		let wks_dir = dir_context.wks_dir().ok_or("Should have workspace setup")?;
+
+		let wks_from_home = wks_dir
+			.diff(dir_context.home_dir())
+			.ok_or("Cannot express workspace relative to home directory")?;
+
+		let fx_content = "transfer content";
+		let fx_src = create_sanbox_01_tmp_file("src.txt", fx_content)?;
+		let fx_dest = gen_sandbox_01_temp_file_path("dest.txt");
+
+		let fx_src_full = wks_dir.join(&fx_src);
+		let fx_dest_full = wks_dir.join(&fx_dest);
+
+		let src_tilde = format!("~/{}", wks_from_home.join(&fx_src));
+		let dest_tilde = format!("~/{}", wks_from_home.join(&fx_dest));
+
+		// -- Exec
+		let lua_code = format!(r#"return aip.file.{operation}("{src_tilde}", "{dest_tilde}")"#);
+		let _res = run_reflective_agent_with_runtime(&lua_code, None, runtime).await?;
+
+		// -- Check
+		assert_eq!(fx_src_full.exists(), source_remains);
+		assert_eq!(std::fs::read_to_string(&fx_dest_full)?, fx_content);
+
+		if source_remains {
+			assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
+		}
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_src)?;
+		clean_sanbox_01_tmp_file(fx_dest)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_tilde_ok() -> Result<()> {
+		check_transfer_tilde_ok("copy", true).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_tilde_ok() -> Result<()> {
+		check_transfer_tilde_ok("move", false).await
+	}
+
 	#[tokio::test(flavor = "multi_thread")]
 	async fn test_lua_file_tmp_with_ctx() -> Result<()> {
 		// -- Setup & Fixtures
