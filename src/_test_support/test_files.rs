@@ -12,9 +12,9 @@ const SANDBOX_01_DIR: &str = "./tests-data/sandbox-01/";
 /// This is just the dir name, like `test-3412341234-323432`, no path
 /// Use `gen_test_path(gen_test_dir_name())` to get the `property path`
 pub fn gen_test_dir_path() -> SPath {
-	// Suffi sufficient for test directories
-	let now = OffsetDateTime::now_utc();
-	let path = format!("test-{}-{}", now.unix_timestamp(), now.microsecond());
+	// Use a UUID to avoid directory collisions between concurrent tests.
+	// Using microsecond timestamps surprisingly still caused collisions.
+	let path = format!("test-{}", uuid::Uuid::now_v7());
 
 	gen_tmp_test_path(&path)
 }
