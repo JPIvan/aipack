@@ -91,7 +91,7 @@ return "OK"
 		// -- Check
 		assert_eq!(res.as_str().unwrap_or_default(), "OK");
 		// check task label was updated
-		let tasks = crate::model::TaskBmc::list_for_run(runtime.mm(), 1.into())?;
+		let tasks = crate::model::TaskBmc::list_for_run(runtime.mm(), 0.into())?;
 		assert_eq!(tasks.len(), 1);
 		assert_eq!(tasks[0].label, Some("My Custom Label".to_string()));
 
