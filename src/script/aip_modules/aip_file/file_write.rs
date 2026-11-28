@@ -613,8 +613,9 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use crate::_test_support::{
-		assert_contains, clean_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path, resolve_sandbox_01_path,
-		run_reflective_agent, run_reflective_agent_with_runtime,
+		assert_contains, clean_sanbox_01_tmp_file, create_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path,
+		gen_test_dir_path, remove_test_dir, resolve_sandbox_01_path, run_reflective_agent,
+		run_reflective_agent_with_runtime, save_file_content,
 	};
 	use crate::runtime::Runtime;
 
@@ -870,6 +871,64 @@ mod tests {
 		Ok(())
 	}
 
+	/// Cannot write outside the workspace
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_to_outside_workspace_denied() -> Result<()> {
+		// -- Setup & Fixtures
+		let fx_content = "copy content";
+		let fx_src = create_sanbox_01_tmp_file("copy_src.txt", fx_content)?;
+		let fx_dest = format!("../test-copy-{}.txt", uuid::Uuid::now_v7());
+
+		let fx_src_full = resolve_sandbox_01_path(&fx_src);
+		let fx_dest_full = resolve_sandbox_01_path(&SPath::new(&fx_dest));
+
+		// -- Exec
+		let lua_copy_code = &format!(r#"return aip.file.copy("{fx_src}", "{fx_dest}")"#);
+		let res = run_reflective_agent(lua_copy_code, None).await;
+
+		// -- Check
+		let Err(err) = res else {
+			panic!("Copy should reject destinations outside the workspace");
+		};
+
+		assert_contains(&err.to_string(), "Save file protection");
+		assert!(!fx_dest_full.exists());
+		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_src)?;
+
+		Ok(())
+	}
+
+	/// Copying from outside the workspace is permitted
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_from_outside_workspace_ok() -> Result<()> {
+		// -- Setup & Fixtures
+		let fx_content = "copy content";
+		let fx_dir = gen_test_dir_path();
+		let fx_src = fx_dir.join("copy_src.txt");
+		save_file_content(&fx_src, fx_content)?;
+
+		let fx_src_full = fx_src.canonicalize()?;
+		let fx_dest = gen_sandbox_01_temp_file_path("copy_dest.txt");
+		let fx_dest_full = resolve_sandbox_01_path(&fx_dest);
+
+		// -- Exec
+		let lua_copy_code = &format!(r#"return aip.file.copy("{fx_src_full}", "{fx_dest}")"#);
+		let _res = run_reflective_agent(lua_copy_code, None).await?;
+
+		// -- Check
+		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
+		assert_eq!(std::fs::read_to_string(&fx_dest_full)?, fx_content);
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_dest)?;
+		remove_test_dir(&fx_dir)?;
+
+		Ok(())
+	}
+
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_simple_ok() -> Result<()> {
 		// -- Setup & Fixtures
@@ -907,6 +966,66 @@ mod tests {
 
 		// -- Clean
 		clean_sanbox_01_tmp_file(fx_dest)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_to_outside_workspace_denied() -> Result<()> {
+		// -- Setup & Fixtures
+		let fx_content = "move content";
+		let fx_src = create_sanbox_01_tmp_file("move_src.txt", fx_content)?;
+		let fx_dest = format!("../test-move-{}.txt", uuid::Uuid::now_v7());
+
+		let fx_src_full = resolve_sandbox_01_path(&fx_src);
+		let fx_dest_full = resolve_sandbox_01_path(&SPath::new(&fx_dest));
+
+		// -- Exec
+		let lua_move_code = &format!(r#"return aip.file.move("{fx_src}", "{fx_dest}")"#);
+		let res = run_reflective_agent(lua_move_code, None).await;
+
+		// -- Check
+		let Err(err) = res else {
+			panic!("Move should reject destinations outside the workspace");
+		};
+
+		assert_contains(&err.to_string(), "Save file protection");
+		assert!(!fx_dest_full.exists());
+		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_src)?;
+
+		Ok(())
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_from_outside_workspace_denied() -> Result<()> {
+		// -- Setup & Fixtures
+		let fx_content = "move content";
+		let fx_dir = gen_test_dir_path();
+		let fx_src = fx_dir.join("move_src.txt");
+		save_file_content(&fx_src, fx_content)?;
+
+		let fx_src_full = fx_src.canonicalize()?;
+		let fx_dest = gen_sandbox_01_temp_file_path("move_dest.txt");
+		let fx_dest_full = resolve_sandbox_01_path(&fx_dest);
+
+		// -- Exec
+		let lua_move_code = &format!(r#"return aip.file.move("{fx_src_full}", "{fx_dest}")"#);
+		let res = run_reflective_agent(lua_move_code, None).await;
+
+		// -- Check
+		let Err(err) = res else {
+			panic!("Move should reject sources outside the workspace");
+		};
+
+		assert_contains(&err.to_string(), "Delete file protection");
+		assert!(!fx_dest_full.exists());
+		assert_eq!(std::fs::read_to_string(&fx_src_full)?, fx_content);
+
+		// -- Clean
+		remove_test_dir(&fx_dir)?;
 
 		Ok(())
 	}
@@ -1051,6 +1170,7 @@ return {{
 	// region:    --- Support for Tests
 
 	use crate::_test_support::assert_ends_with;
+	use simple_fs::SPath;
 	use value_ext::JsonValueExt as _;
 
 	// endregion: --- Support for Tests
