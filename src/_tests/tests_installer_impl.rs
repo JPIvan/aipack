@@ -109,7 +109,7 @@ version = "0.1.0"
 	let new_pack_file = new_pack_data.pack_file;
 
 	// -- Execute: Try to install the new pack (version 0.1.0)
-	let result = install_pack(dir_context, new_pack_file.as_str(), true).await;
+	let result = install_pack(dir_context, new_pack_file.as_str(), false).await;
 
 	// -- Check: The new pack installation should fail.
 	assert!(result.is_err(), "Installing lower version should fail");
@@ -129,6 +129,93 @@ version = "0.1.0"
 
 	// -- Cleanup
 	remove_test_dir(dir_context.current_dir())?;
+	Ok(())
+}
+
+#[tokio::test]
+async fn test_installer_impl_local_version_downgrade_with_force_ok() -> Result<()> {
+	// -- Setup & Fixtures
+	let runtime = Runtime::new_test_runtime_for_temp_dir().await?;
+	let dir_context = runtime.dir_context();
+
+	// Create and install the higher version.
+	let higher_pack_dir = dir_context.current_dir().join("pack_to_install/higher/test-pack-01");
+
+	ensure_dir(&higher_pack_dir)?;
+
+	save_file_content(
+		&higher_pack_dir.join("pack.toml"),
+		r#"
+[pack]
+namespace = "test_ns"
+name = "test-pack-01"
+version = "0.2.0"
+"#,
+	)?;
+
+	save_file_content(&higher_pack_dir.join("main.aip"), "# Higher version")?;
+
+	let higher_pack = packer::pack_dir(&higher_pack_dir, dir_context.current_dir())?;
+
+	let InstallResponse::Installed(higher_installed) =
+		install_pack(dir_context, higher_pack.pack_file.as_str(), false).await?
+	else {
+		panic!("Initial installation should report Installed");
+	};
+
+	assert_eq!(higher_installed.pack_toml.version, "0.2.0");
+
+	// Create the lower version of the same pack.
+	let lower_pack_dir = dir_context.current_dir().join("pack_to_install/lower/test-pack-01");
+
+	ensure_dir(&lower_pack_dir)?;
+
+	save_file_content(
+		&lower_pack_dir.join("pack.toml"),
+		r#"
+[pack]
+namespace = "test_ns"
+name = "test-pack-01"
+version = "0.1.0"
+"#,
+	)?;
+
+	save_file_content(&lower_pack_dir.join("main.aip"), "# Lower version")?;
+
+	let lower_pack = packer::pack_dir(&lower_pack_dir, dir_context.current_dir())?;
+
+	// -- Execute: Force installation of the lower version.
+	let result = install_pack(dir_context, lower_pack.pack_file.as_str(), true).await?;
+
+	// -- Check
+	let InstallResponse::Installed(lower_installed) = result else {
+		panic!("Forced downgrade should report Installed");
+	};
+
+	assert_eq!(lower_installed.pack_toml.version, "0.1.0");
+
+	assert_eq!(
+		lower_installed.path.as_str(),
+		higher_installed.path.as_str(),
+		"Downgrade should replace the existing pack"
+	);
+
+	// Verify the installed manifest on disk.
+	let manifest_path = lower_installed.path.join("pack.toml");
+	let manifest_content = std::fs::read_to_string(manifest_path.path())?;
+
+	let manifest = parse_validate_pack_toml(&manifest_content, manifest_path.as_str())?;
+
+	assert_eq!(manifest.version, "0.1.0");
+
+	// Verify that the actual agent file was replaced.
+	let main_path = lower_installed.path.join("main.aip");
+
+	assert_eq!(std::fs::read_to_string(main_path.path())?, "# Lower version");
+
+	// -- Cleanup
+	remove_test_dir(dir_context.current_dir())?;
+
 	Ok(())
 }
 
