@@ -991,6 +991,62 @@ mod tests {
 		.await
 	}
 
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_to_pack_base_ok() -> Result<()> {
+		check_file_transfer(FCopy, WorkspaceRelative, BasePackSupportReference, None).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_from_pack_base_ok() -> Result<()> {
+		check_file_transfer(FCopy, BasePackSupportReference, WorkspaceRelative, None).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_to_pack_base_ok() -> Result<()> {
+		check_file_transfer(FMove, WorkspaceRelative, BasePackSupportReference, None).await
+	}
+
+	/// Interesting case. Copy to/from Base/Workspace should be fine, but only Move to Base should be allowed.
+	/// Move FROM Base should be denined
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_from_pack_base_denied() -> Result<()> {
+		check_file_transfer(
+			FMove,
+			BasePackSupportReference,
+			WorkspaceRelative,
+			Some("Delete file protection"),
+		)
+		.await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_from_pack_custom_ok() -> Result<()> {
+		check_file_transfer(FCopy, BaseCustomPackReference, WorkspaceRelative, None).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_to_pack_custom_ok() -> Result<()> {
+		check_file_transfer(FCopy, WorkspaceRelative, BaseCustomPackReference, None).await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_to_pack_custom_ok() -> Result<()> {
+		check_file_transfer(FMove, WorkspaceRelative, BaseCustomPackReference, None).await
+	}
+
+	/// Interesting case. Copy to/from Base/Workspace should be fine, but only Move to Base should be allowed.
+	/// Move FROM Base should be denined
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_from_pack_custom_denied() -> Result<()> {
+		check_file_transfer(
+			FMove,
+			BaseCustomPackReference,
+			WorkspaceRelative,
+			Some("Delete file protection"),
+		)
+		.await
+	}
+
 	#[tokio::test(flavor = "multi_thread")]
 	async fn test_lua_file_tmp_with_ctx() -> Result<()> {
 		// -- Setup & Fixtures
@@ -1157,6 +1213,12 @@ return {{
 		/// Pack workspace support path, e.g. `ns_a@pack_a_1$workspace/file.txt`.
 		/// Resolves inside `.aipack/support/pack/ns_a/pack_a_1/`.
 		WorkspacePackSupportReference,
+		/// Pack base support path, e.g. `ns_b@pack_b_2$base/file.txt`.
+		/// Resolves inside `.aipack-base/support/pack/ns_b/pack_b_2/`.
+		BasePackSupportReference,
+		/// Ordinary pack reference, e.g. `ns_b@pack_b_2/file.txt`.
+		/// Resolves inside `.aipack-base/pack/custom/ns_b/pack_b_2/`.
+		BaseCustomPackReference,
 	}
 
 	/// A path supplied to the Lua API and its independently determined
@@ -1191,6 +1253,18 @@ return {{
 			}
 
 			WorkspacePackSupportReference => workspace_dir.join(".aipack/support/pack/ns_a/pack_a_1").join(file_name),
+
+			BasePackSupportReference => dir_context
+				.aipack_paths()
+				.aipack_base_dir()
+				.join("support/pack/ns_b/pack_b_2")
+				.join(file_name),
+
+			BaseCustomPackReference => dir_context
+				.aipack_paths()
+				.aipack_base_dir()
+				.join("pack/custom/ns_b/pack_b_2")
+				.join(file_name),
 		};
 
 		// -- Construct path supplied to Lua
@@ -1217,6 +1291,12 @@ return {{
 			WorkspacePackSupportReference => {
 				format!("ns_a@pack_a_1$workspace/{file_name}")
 			}
+
+			BasePackSupportReference => {
+				format!("ns_b@pack_b_2$base/{file_name}")
+			}
+
+			BaseCustomPackReference => format!("ns_b@pack_b_2/{file_name}"),
 		};
 
 		Ok(FileTransferPathFixture {
