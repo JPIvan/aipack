@@ -169,8 +169,8 @@ pub(super) fn file_move(
 	let dir_context = runtime.dir_context();
 	let options = options.unwrap_or_default();
 
-	let src_full = process_path_reference(runtime, &src_path)?;
-	let dest_full = process_path_reference(runtime, &dest_path)?;
+	let src_full = dir_context.resolve_path(runtime.session(), (&src_path).into(), PathResolver::WksDir, None)?;
+	let dest_full = dir_context.resolve_path(runtime.session(), (&dest_path).into(), PathResolver::WksDir, None)?;
 
 	// We might not want that once workspace is truely optional
 	let wks_dir = dir_context.try_wks_dir_with_err_ctx("aip.file.move requires a aipack workspace setup")?;
@@ -241,8 +241,8 @@ pub(super) fn file_copy(
 	let dir_context = runtime.dir_context();
 	let options = options.unwrap_or_default();
 
-	let src_full = process_path_reference(runtime, &src_path)?;
-	let dest_full = process_path_reference(runtime, &dest_path)?;
+	let src_full = dir_context.resolve_path(runtime.session(), (&src_path).into(), PathResolver::WksDir, None)?;
+	let dest_full = dir_context.resolve_path(runtime.session(), (&dest_path).into(), PathResolver::WksDir, None)?;
 
 	// We might not want that once workspace is truely optional
 	let wks_dir = dir_context.try_wks_dir_with_err_ctx("aip.file.copy requires a aipack workspace setup")?;
@@ -613,7 +613,8 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use crate::_test_support::{
-		assert_contains, gen_sandbox_01_temp_file_path, run_reflective_agent, run_reflective_agent_with_runtime,
+		assert_contains, clean_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path, resolve_sandbox_01_path,
+		run_reflective_agent, run_reflective_agent_with_runtime,
 	};
 	use crate::runtime::Runtime;
 
@@ -841,24 +842,30 @@ mod tests {
 		// -- Setup & Fixtures
 		let runtime = Runtime::new_test_runtime_sandbox_01().await?;
 		let dir_context = runtime.dir_context();
+		let wks_dir = dir_context.wks_dir().ok_or("Should have workspace setup")?;
+
 		let fx_src_path = "agent-script/agent-hello.aip";
-		let fx_dest_path = dir_context
-			.wks_dir()
-			.ok_or("Should have workspace setup")?
-			.join(".tmp/test_lua_file_copy_simple_ok.aip");
+		let fx_src_full_path = wks_dir.join(fx_src_path);
+
+		let fx_dest_rel = gen_sandbox_01_temp_file_path("copy_dest.aip");
+		let fx_dest_path = wks_dir.join(&fx_dest_rel);
 
 		// -- Exec
-		let _res = run_reflective_agent(
+		let _res = run_reflective_agent_with_runtime(
 			&format!(r#"return aip.file.copy("{fx_src_path}", "{fx_dest_path}");"#),
 			None,
+			runtime,
 		)
 		.await?;
 
 		// -- Check
 		assert!(fx_dest_path.exists());
-		let src_content = std::fs::read_to_string(fx_src_path)?;
+		let src_content = std::fs::read_to_string(fx_src_full_path)?;
 		let dest_content = std::fs::read_to_string(fx_dest_path)?;
 		assert_eq!(src_content, dest_content);
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_dest_rel)?;
 
 		Ok(())
 	}
@@ -866,8 +873,8 @@ mod tests {
 	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 	async fn test_lua_file_move_simple_ok() -> Result<()> {
 		// -- Setup & Fixtures
-		let fx_src = ".tmp/move_src.txt";
-		let fx_dest = ".tmp/move_dest.txt";
+		let fx_src = gen_sandbox_01_temp_file_path("move_src.txt");
+		let fx_dest = gen_sandbox_01_temp_file_path("move_dest.txt");
 		let fx_content = "move content";
 
 		// -- Exec
@@ -890,7 +897,16 @@ mod tests {
 		// -- Check
 		assert!(!res.x_get_bool("exists_src")?);
 		assert!(res.x_get_bool("exists_dest")?);
-		assert_contains(res.x_get_str("dest_path")?, fx_dest);
+		assert_contains(res.x_get_str("dest_path")?, fx_dest.as_str());
+
+		let fx_src_full = resolve_sandbox_01_path(&fx_src);
+		let fx_dest_full = resolve_sandbox_01_path(&fx_dest);
+
+		assert!(!fx_src_full.exists());
+		assert_eq!(std::fs::read_to_string(fx_dest_full)?, fx_content);
+
+		// -- Clean
+		clean_sanbox_01_tmp_file(fx_dest)?;
 
 		Ok(())
 	}
