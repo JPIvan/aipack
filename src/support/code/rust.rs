@@ -225,7 +225,7 @@ mod tests {
 
 		// -- Check
 		assert!(
-			res.contains("use some::module; // and comment "),
+			res.contains("use some::module; // and comment\n"),
 			"should contain use ..."
 		);
 		assert!(
