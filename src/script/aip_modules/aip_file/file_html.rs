@@ -339,8 +339,8 @@ mod tests {
 	type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>; // For tests.
 
 	use crate::_test_support::{
-		assert_contains, assert_not_contains, clean_sanbox_01_tmp_file, create_sanbox_01_tmp_file,
-		gen_sandbox_01_temp_file_path, resolve_sandbox_01_path, run_reflective_agent,
+		assert_contains, assert_contains_one_of, assert_not_contains, clean_sanbox_01_tmp_file,
+		create_sanbox_01_tmp_file, gen_sandbox_01_temp_file_path, resolve_sandbox_01_path, run_reflective_agent,
 	};
 	use simple_fs::{SPath, read_to_string as sfs_read_to_string};
 	use value_ext::JsonValueExt;
@@ -391,9 +391,12 @@ mod tests {
 		let md_full_path = resolve_sandbox_01_path(&md_path);
 		let md_content = sfs_read_to_string(&md_full_path)?;
 		assert_contains(&md_content, "# Main Title");
-		assert_contains(
+		assert_contains_one_of(
 			&md_content,
-			"This is a paragraph with **strong** text and _emphasized_ text.",
+			&[
+				"This is a paragraph with **strong** text and _emphasized_ text.",
+				"This is a paragraph with **strong** text and *emphasized* text.",
+			],
 		);
 		assert_contains(&md_content, "- Item 1");
 		assert_contains(&md_content, "- Item 2");

@@ -10,6 +10,13 @@ where
 	assert!(container.contains(val), "Should contain: {val}\nBut was: {container:?}");
 }
 
+pub fn assert_contains_one_of(actual: &str, expected: &[&str]) {
+	assert!(
+		expected.iter().any(|value| actual.contains(value)),
+		"Should contain at least one of: {expected:?}\nBut was: {actual}"
+	);
+}
+
 pub fn assert_not_contains<'a, T>(data: T, val: &str)
 where
 	T: Into<DataContainer<'a>>,
