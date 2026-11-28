@@ -72,16 +72,7 @@ impl ErrBmc {
 			..Default::default()
 		};
 		let fields = err_c.sqlite_not_none_fields();
-		let id = base::create::<Self>(mm, fields)?;
-
-		get_hub().publish_sync(ModelEvent {
-			entity: EntityType::Err,
-			action: EntityAction::Created,
-			id: Some(id),
-			rel_ids,
-		});
-
-		Ok(id)
+		base::create_with_rel_ids::<Self>(mm, fields, rel_ids)
 	}
 
 	#[allow(unused)]
@@ -246,6 +237,19 @@ mod tests {
 		assert_eq!(model_event.action, EntityAction::Created);
 		assert_eq!(model_event.rel_ids.run_id, Some(run_id));
 		assert_eq!(model_event.rel_ids.task_id, Some(task_id));
+
+		// -- Check that creation publishes exactly one event for this error.
+		// Publication is synchronous, so any duplicate events are already queued.
+		while let Some(event) = rx.try_recv()? {
+			if let HubEvent::Model(model_event) = event {
+				assert!(
+					!(model_event.entity == EntityType::Err
+						&& model_event.action == EntityAction::Created
+						&& model_event.id == Some(id)),
+					"Unexpected duplicate err creation event"
+				);
+			}
+		}
 
 		Ok(())
 	}
