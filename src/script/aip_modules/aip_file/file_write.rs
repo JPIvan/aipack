@@ -969,6 +969,28 @@ mod tests {
 		check_file_transfer(FMove, WorkspaceTilde, WorkspaceTilde, None).await
 	}
 
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_copy_pack_workspace_ok() -> Result<()> {
+		check_file_transfer(
+			FCopy,
+			WorkspacePackSupportReference,
+			WorkspacePackSupportReference,
+			None,
+		)
+		.await
+	}
+
+	#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+	async fn test_lua_file_move_pack_workspace_ok() -> Result<()> {
+		check_file_transfer(
+			FMove,
+			WorkspacePackSupportReference,
+			WorkspacePackSupportReference,
+			None,
+		)
+		.await
+	}
+
 	#[tokio::test(flavor = "multi_thread")]
 	async fn test_lua_file_tmp_with_ctx() -> Result<()> {
 		// -- Setup & Fixtures
@@ -1132,6 +1154,9 @@ return {{
 		OutsideWorkspaceAbsolute,
 		/// Workspace-relative path escaping the workspace, e.g. `../.tmp/file.txt`.
 		OutsideWorkspaceRelative,
+		/// Pack workspace support path, e.g. `ns_a@pack_a_1$workspace/file.txt`.
+		/// Resolves inside `.aipack/support/pack/ns_a/pack_a_1/`.
+		WorkspacePackSupportReference,
 	}
 
 	/// A path supplied to the Lua API and its independently determined
@@ -1164,6 +1189,8 @@ return {{
 			OutsideWorkspaceAbsolute | OutsideWorkspaceRelative => {
 				SPath::new(".").canonicalize()?.join(gen_tmp_test_path(file_name))
 			}
+
+			WorkspacePackSupportReference => workspace_dir.join(".aipack/support/pack/ns_a/pack_a_1").join(file_name),
 		};
 
 		// -- Construct path supplied to Lua
@@ -1186,6 +1213,10 @@ return {{
 			}
 
 			OutsideWorkspaceAbsolute => expected_fs_path.to_string(),
+
+			WorkspacePackSupportReference => {
+				format!("ns_a@pack_a_1$workspace/{file_name}")
+			}
 		};
 
 		Ok(FileTransferPathFixture {
